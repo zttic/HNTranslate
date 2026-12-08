@@ -1,0 +1,234 @@
+/* HNTranslate Content Styles — harmonized with Hacker News (#f6f6ef / #ff6600) */
+
+/* =========================================================
+   Story Title Bilingual & In-Place Replacement Modes
+   ========================================================= */
+.hnt-titleline-bilingual {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  width: 100%;
+}
+
+/* Default: side-by-side for titles */
+:root[data-hnt-mode='side-by-side'] .hnt-titleline-bilingual {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 6px 14px;
+  align-items: baseline;
+}
+
+:root[data-hnt-mode='side-by-side'] .hnt-titleline-bilingual .hnt-title-orig {
+  grid-column: 1;
+}
+
+:root[data-hnt-mode='side-by-side'] .hnt-titleline-bilingual .hnt-title-trans {
+  grid-column: 2;
+  color: #1f2328 !important;
+  border-left: 2px solid #e6dfd0;
+  padding-left: 10px;
+}
+
+:root[data-hnt-mode='side-by-side'] .hnt-titleline-bilingual .sitebit {
+  grid-column: 1;
+  font-size: 8pt;
+}
+
+/* Narrow screen fallback for title side-by-side */
+@media (max-width: 720px) {
+  :root[data-hnt-mode='side-by-side'] .hnt-titleline-bilingual {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  :root[data-hnt-mode='side-by-side'] .hnt-titleline-bilingual .hnt-title-trans {
+    border-left: 2px solid #ff6600;
+    padding-left: 8px;
+  }
+}
+
+/* In-place replacement mode for titles */
+:root[data-hnt-mode='replace'] .hnt-titleline-bilingual .hnt-title-orig {
+  display: none !important;
+}
+
+:root[data-hnt-mode='replace'] .hnt-titleline-bilingual .hnt-title-trans {
+  display: inline;
+  color: #000000;
+}
+
+:root[data-hnt-mode='replace'] .hnt-titleline-bilingual .hnt-title-trans:visited {
+  color: #828282;
+}
+
+/* Original-only mode for titles */
+:root[data-hnt-mode='original'] .hnt-titleline-bilingual .hnt-title-trans {
+  display: none !important;
+}
+
+.hnt-title-trans {
+  text-decoration: none;
+}
+
+.hnt-title-trans:hover {
+  text-decoration: underline;
+}
+
+/* =========================================================
+   Comments & TopText Bilingual / Replace Container
+   ========================================================= */
+/* Prevent HN's shrink-to-fit comment tables from collapsing when translated */
+tr.athing.comtr > td > table {
+  width: 100%;
+}
+
+tr.athing.comtr td.default {
+  width: 100%;
+}
+
+.hnt-bilingual-container {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.hnt-bilingual-container .hnt-orig > p:first-child,
+.hnt-bilingual-container .hnt-trans > p:first-child {
+  margin-top: 0;
+}
+
+.hnt-bilingual-container .hnt-orig > p:last-child,
+.hnt-bilingual-container .hnt-trans > p:last-child {
+  margin-bottom: 0;
+}
+
+/* Expand .commtext max-width in side-by-side mode so both columns have comfortable room */
+:root[data-hnt-mode='side-by-side'] .commtext {
+  max-width: none;
+}
+
+/* Side-by-side mode (global or local override) */
+:root[data-hnt-mode='side-by-side'] .hnt-bilingual-container:not([data-hnt-local-mode]),
+.hnt-bilingual-container[data-hnt-local-mode='side-by-side'] {
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+:root[data-hnt-mode='side-by-side'] .hnt-bilingual-container:not([data-hnt-local-mode]) .hnt-trans,
+.hnt-bilingual-container[data-hnt-local-mode='side-by-side'] .hnt-trans {
+  border-left: 2px solid #e4dccb;
+  padding-left: 12px;
+  color: #1c1f24;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+:root[data-hnt-mode='side-by-side'] .hnt-bilingual-container:not([data-hnt-local-mode]) .hnt-orig,
+.hnt-bilingual-container[data-hnt-local-mode='side-by-side'] .hnt-orig {
+  overflow-wrap: anywhere;
+}
+
+/* Container Query: gracefully stack deeply nested comments when available width < 480px */
+@container (max-width: 480px) {
+  :root[data-hnt-mode='side-by-side'] .hnt-bilingual-container:not([data-hnt-local-mode]),
+  .hnt-bilingual-container[data-hnt-local-mode='side-by-side'] {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  :root[data-hnt-mode='side-by-side'] .hnt-bilingual-container:not([data-hnt-local-mode]) .hnt-trans,
+  .hnt-bilingual-container[data-hnt-local-mode='side-by-side'] .hnt-trans {
+    border-left: 2px solid #ff6600;
+    padding-left: 10px;
+    padding-top: 2px;
+  }
+}
+
+/* In-place replacement mode */
+:root[data-hnt-mode='replace'] .hnt-bilingual-container:not([data-hnt-local-mode]) .hnt-orig,
+.hnt-bilingual-container[data-hnt-local-mode='replace'] .hnt-orig {
+  display: none !important;
+}
+
+:root[data-hnt-mode='replace'] .hnt-bilingual-container:not([data-hnt-local-mode]) .hnt-trans,
+.hnt-bilingual-container[data-hnt-local-mode='replace'] .hnt-trans {
+  display: block;
+  line-height: 1.55;
+}
+
+/* Original-only mode */
+:root[data-hnt-mode='original'] .hnt-bilingual-container:not([data-hnt-local-mode]) .hnt-trans,
+.hnt-bilingual-container[data-hnt-local-mode='original'] .hnt-trans {
+  display: none !important;
+}
+
+/* Preserve pre/code scrolling inside grid columns */
+.hnt-bilingual-container pre {
+  max-width: 100%;
+  overflow-x: auto;
+  padding: 6px 8px;
+  background: rgba(0, 0, 0, 0.035);
+  border-radius: 3px;
+}
+
+/* =========================================================
+   Inline Comment Button & Status Indicators
+   ========================================================= */
+.hnt-comment-btn {
+  background: none;
+  border: none;
+  padding: 0 2px;
+  margin: 0;
+  font-family: inherit;
+  font-size: 8pt;
+  color: #828282;
+  cursor: pointer;
+  transition: color 0.15s ease;
+}
+
+.hnt-comment-btn:hover {
+  color: #ff6600;
+  text-decoration: underline;
+}
+
+.hnt-comment-btn.hnt-btn-active {
+  color: #ff6600;
+  font-weight: 600;
+}
+
+.hnt-comment-btn.hnt-btn-error {
+  color: #c92a2a;
+}
+
+.hnt-inline-badge {
+  font-size: 8pt;
+  margin-left: 6px;
+}
+
+.hnt-loading-text {
+  color: #8c7b6b;
+  font-size: 8.5pt;
+  font-style: italic;
+}
+
+.hnt-error-text {
+  color: #c92a2a;
+  font-size: 8.5pt;
+}
+
+.hnt-retry-btn {
+  background: #fff5f5;
+  border: 1px solid #ffa8a8;
+  color: #c92a2a;
+  border-radius: 3px;
+  padding: 1px 6px;
+  font-size: 8pt;
+  cursor: pointer;
+}
+
+.hnt-retry-btn:hover {
+  background: #ffe3e3;
+}

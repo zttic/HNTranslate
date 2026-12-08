@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HNTranslate 设置</title>
+  <link rel="stylesheet" href="./options.css" />
+</head>
+<body>
+  <main class="container">
+    <header class="page-header">
+      <div class="brand">
+        <span class="logo">Y</span>
+        <div>
+          <h1>HNTranslate 设置</h1>
+          <p class="subtitle">配置 OpenAI 兼容 LLM API、目标语言与双模式阅读偏好</p>
+        </div>
+      </div>
+    </header>
+
+    <form id="settings-form" class="card-stack">
+      <section class="card">
+        <h2>LLM API 配置</h2>
+
+        <div class="field">
+          <label for="provider-preset">服务商预设</label>
+          <select id="provider-preset"></select>
+          <p id="provider-note" class="help-text"></p>
+        </div>
+
+        <div class="field">
+          <label for="base-url">API Base URL</label>
+          <input id="base-url" type="url" placeholder="https://api.openai.com/v1" required />
+          <p class="help-text">兼容 OpenAI `/chat/completions` 接口规范，例如 OpenAI、DeepSeek、OpenRouter、Ollama。</p>
+        </div>
+
+        <div class="field">
+          <label for="api-key">API Key</label>
+          <div class="input-with-btn">
+            <input id="api-key" type="password" placeholder="sk-..." autocomplete="off" />
+            <button type="button" id="toggle-key" class="secondary-btn">显示</button>
+          </div>
+          <p class="help-text">仅保存在本地浏览器 `chrome.storage.local`，不会上传至任何第三方服务器。</p>
+        </div>
+
+        <div class="row-2">
+          <div class="field">
+            <label for="model">模型名称 (Model)</label>
+            <input id="model" type="text" placeholder="gpt-4o-mini" required />
+          </div>
+          <div class="field">
+            <label for="temperature">Temperature (0 - 1)</label>
+            <input id="temperature" type="number" min="0" max="1" step="0.1" value="0.2" />
+          </div>
+        </div>
+
+        <div class="actions-inline">
+          <button type="button" id="test-btn" class="secondary-btn">测试连接</button>
+          <span id="test-status" class="status-text"></span>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>翻译与展示偏好</h2>
+
+        <div class="row-2">
+          <div class="field">
+            <label for="target-lang">默认目标语言</label>
+            <select id="target-lang"></select>
+          </div>
+          <div class="field" id="custom-lang-field">
+            <label for="custom-target-lang">自定义目标语言名称</label>
+            <input id="custom-target-lang" type="text" placeholder="例如：粤语 / 文言文 / Italian" />
+          </div>
+        </div>
+
+        <div class="row-2">
+          <div class="field">
+            <label for="display-mode">默认显示模式</label>
+            <select id="display-mode">
+              <option value="side-by-side">左右对照模式（窄屏/深层嵌套自动上下）</option>
+              <option value="replace">原地替换模式（悬停标题可看原文）</option>
+              <option value="original">仅看原文（按需点击单条翻译）</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="max-concurrency">评论翻译最大并发数 (1 - 8)</label>
+            <input id="max-concurrency" type="number" min="1" max="8" step="1" value="3" />
+          </div>
+        </div>
+
+        <div class="field checkbox-field">
+          <label class="checkbox-label">
+            <input id="auto-translate" type="checkbox" />
+            <span>打开 Hacker News 页面时自动启动翻译（视口懒加载）</span>
+          </label>
+        </div>
+
+        <div class="field">
+          <label for="custom-prompt">自定义 System Prompt（可选，留空使用内置技术社区提示词）</label>
+          <textarea id="custom-prompt" rows="3" placeholder="支持使用 {{targetLang}} 占位符，例如：Translate into {{targetLang}} concisely..."></textarea>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>本地翻译缓存</h2>
+        <div class="cache-row">
+          <div>
+            <p class="cache-desc">已缓存译文：<strong id="cache-count">0</strong> 条（最多保留 500 条 LRU 记录，切换模式零 Token 消耗）</p>
+          </div>
+          <button type="button" id="clear-cache-btn" class="danger-btn">清空缓存</button>
+        </div>
+      </section>
+
+      <div class="save-bar">
+        <button type="submit" class="primary-btn">保存设置</button>
+        <span id="save-status" class="status-text"></span>
+      </div>
+    </form>
+  </main>
+
+  <script type="module" src="./options.ts"></script>
+</body>
+</html>

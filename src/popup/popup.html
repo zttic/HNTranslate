@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HNTranslate</title>
+  <link rel="stylesheet" href="./popup.css" />
+</head>
+<body>
+  <div class="popup">
+    <header class="header">
+      <div class="brand">
+        <span class="logo">Y</span>
+        <div>
+          <h1>HNTranslate</h1>
+          <p class="subtitle">Hacker News LLM 翻译</p>
+        </div>
+      </div>
+      <button id="open-options" class="icon-btn" title="详细设置">⚙ 设置</button>
+    </header>
+
+    <div id="api-warning" class="warning hidden">
+      <span>尚未配置 API Key，请先前往设置页填写。</span>
+      <button id="warning-options-btn" class="link-btn">去配置</button>
+    </div>
+
+    <section class="section">
+      <label class="label">显示模式</label>
+      <div class="segmented" id="mode-group">
+        <button type="button" class="seg-btn" data-mode="replace">原地替换</button>
+        <button type="button" class="seg-btn" data-mode="side-by-side">左右对照</button>
+        <button type="button" class="seg-btn" data-mode="original">仅看原文</button>
+      </div>
+    </section>
+
+    <section class="section">
+      <label class="label" for="target-lang">目标语言</label>
+      <select id="target-lang" class="select"></select>
+    </section>
+
+    <section class="section">
+      <button id="translate-btn" class="primary-btn" disabled>翻译当前 HN 页面</button>
+      <p id="page-hint" class="hint">正在检测当前标签页...</p>
+    </section>
+
+    <footer class="footer">
+      <span id="model-badge" class="badge"></span>
+      <a href="https://news.ycombinator.com" target="_blank" rel="noreferrer" class="hn-link">打开 HN ↗</a>
+    </footer>
+  </div>
+  <script type="module" src="./popup.ts"></script>
+</body>
+</html>
