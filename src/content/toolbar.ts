@@ -6,6 +6,7 @@ export interface ToolbarCallbacks {
   onToggleTranslate: () => void;
   onModeChange: (mode: DisplayMode) => void;
   onLangChange: (langCode: string) => void;
+  onAutoTranslateChange: (enabled: boolean) => void;
   onOpenOptions: () => void;
 }
 
@@ -134,6 +135,75 @@ const TOOLBAR_STYLES = `
     max-width: 96px;
   }
 
+  .auto-toggle {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 6px;
+    border-radius: 6px;
+    cursor: pointer;
+    user-select: none;
+    color: #555;
+    font-size: 11.5px;
+    white-space: nowrap;
+    transition: background 0.15s ease, color 0.15s ease;
+  }
+
+  .auto-toggle:hover {
+    background: #eae6d9;
+    color: #111;
+  }
+
+  .auto-toggle-input {
+    position: absolute;
+    opacity: 0;
+    width: 0;
+    height: 0;
+    margin: 0;
+  }
+
+  .switch-track {
+    position: relative;
+    display: inline-block;
+    width: 28px;
+    height: 16px;
+    border-radius: 999px;
+    background: #cfc8b8;
+    transition: background 0.18s ease;
+    flex-shrink: 0;
+  }
+
+  .switch-thumb {
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: #ffffff;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+    transition: transform 0.18s ease;
+  }
+
+  .auto-toggle-input:checked + .switch-track {
+    background: #ff6600;
+  }
+
+  .auto-toggle-input:checked + .switch-track .switch-thumb {
+    transform: translateX(12px);
+  }
+
+  .auto-toggle-input:focus-visible + .switch-track {
+    outline: 2px solid #ff6600;
+    outline-offset: 1px;
+  }
+
+  .auto-toggle-input:checked ~ .auto-toggle-label {
+    color: #ff6600;
+    font-weight: 600;
+  }
+
   .icon-btn {
     background: transparent;
     border: 1px solid transparent;
@@ -218,6 +288,7 @@ export class FloatingToolbar {
   private readonly toggleBtn: HTMLButtonElement;
   private readonly progressEl: HTMLSpanElement;
   private readonly langSelect: HTMLSelectElement;
+  private readonly autoToggleInput: HTMLInputElement;
   private readonly toastEl: HTMLDivElement;
   private readonly toastMsgEl: HTMLSpanElement;
   private readonly toastActionBtn: HTMLButtonElement;
@@ -319,6 +390,33 @@ export class FloatingToolbar {
     });
     controls.appendChild(this.langSelect);
 
+    const autoToggle = document.createElement('label');
+    autoToggle.className = 'auto-toggle';
+    autoToggle.title = '打开 Hacker News 页面时自动启动翻译';
+
+    this.autoToggleInput = document.createElement('input');
+    this.autoToggleInput.type = 'checkbox';
+    this.autoToggleInput.className = 'auto-toggle-input';
+    this.autoToggleInput.setAttribute('aria-label', '自动翻译');
+    this.autoToggleInput.addEventListener('change', () => {
+      callbacks.onAutoTranslateChange(this.autoToggleInput.checked);
+    });
+    autoToggle.appendChild(this.autoToggleInput);
+
+    const switchTrack = document.createElement('span');
+    switchTrack.className = 'switch-track';
+    const switchThumb = document.createElement('span');
+    switchThumb.className = 'switch-thumb';
+    switchTrack.appendChild(switchThumb);
+    autoToggle.appendChild(switchTrack);
+
+    const autoLabelText = document.createElement('span');
+    autoLabelText.className = 'auto-toggle-label';
+    autoLabelText.textContent = '自动翻译';
+    autoToggle.appendChild(autoLabelText);
+
+    controls.appendChild(autoToggle);
+
     this.progressEl = document.createElement('span');
     this.progressEl.className = 'progress';
     controls.appendChild(this.progressEl);
@@ -335,6 +433,7 @@ export class FloatingToolbar {
     this.shadow.appendChild(this.barEl);
 
     this.setMode(initialSettings.displayMode);
+    this.setAutoTranslate(initialSettings.autoTranslate);
   }
 
   mount(): void {
@@ -352,6 +451,12 @@ export class FloatingToolbar {
   setTargetLang(langCode: string): void {
     if (this.langSelect.value !== langCode) {
       this.langSelect.value = langCode;
+    }
+  }
+
+  setAutoTranslate(enabled: boolean): void {
+    if (this.autoToggleInput.checked !== enabled) {
+      this.autoToggleInput.checked = enabled;
     }
   }
 

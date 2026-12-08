@@ -31,6 +31,13 @@ async function bootstrap(): Promise<void> {
       }
       void saveSettings({ targetLang });
     },
+    onAutoTranslateChange: (autoTranslate: boolean) => {
+      toolbar.setAutoTranslate(autoTranslate);
+      void saveSettings({ autoTranslate });
+      if (autoTranslate && !translator.getStatus().active) {
+        translator.startPageTranslation();
+      }
+    },
     onOpenOptions: () => {
       void chrome.runtime.sendMessage({ type: 'OPEN_OPTIONS' });
     },
@@ -45,6 +52,7 @@ async function bootstrap(): Promise<void> {
   onSettingsChanged((nextSettings) => {
     toolbar.setMode(nextSettings.displayMode);
     toolbar.setTargetLang(nextSettings.targetLang);
+    toolbar.setAutoTranslate(nextSettings.autoTranslate);
     translator.updateSettings(nextSettings);
   });
 
