@@ -235,6 +235,19 @@ export class HNRenderer {
     anchor.setAttribute('data-hnt-translated', 'true');
   }
 
+  renderRichStreamChunk(
+    item: HNTranslatableItem,
+    partialText: string,
+    placeholders: Map<string, HTMLElement>,
+  ): void {
+    const wrapper = this.ensureRichWrapper(item.element);
+    const transBox = wrapper.querySelector<HTMLElement>('.hnt-trans')!;
+    transBox.textContent = '';
+    const fragment = deserializeToFragment(partialText, placeholders, document);
+    transBox.appendChild(fragment);
+    wrapper.setAttribute('data-hnt-state', 'streaming');
+  }
+
   renderRichTranslation(
     item: HNTranslatableItem,
     translatedText: string,

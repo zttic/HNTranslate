@@ -1,8 +1,20 @@
 import { buildCacheKey, TranslationCache } from '../shared/cache';
 import { resolveTargetLanguageKey, resolveTargetLanguageName } from '../shared/constants';
 import { getSettings } from '../shared/storage';
-import type { BackgroundRequest, BackgroundResponse, ExtensionSettings } from '../shared/types';
-import { callChatCompletion, LLMClientError, translateBatchTitles, translateSingleText } from './llm-client';
+import type {
+  BackgroundRequest,
+  BackgroundResponse,
+  ExtensionSettings,
+  StreamPortEvent,
+  StreamPortRequest,
+} from '../shared/types';
+import {
+  callChatCompletion,
+  LLMClientError,
+  translateBatchTitles,
+  translateSingleText,
+  translateSingleTextStream,
+} from './llm-client';
 
 const cache = new TranslationCache();
 
@@ -147,4 +159,72 @@ async function handleRequest(message: BackgroundRequest): Promise<BackgroundResp
 chrome.runtime.onMessage.addListener((message: BackgroundRequest, _sender, sendResponse) => {
   handleRequest(message).then(sendResponse);
   return true; // keep message channel open for async response
+});
+
+chrome.runtime.onConnect.addListener((port) => {
+  if (port.name !== 'hnt-stream') return;
+
+  let disconnected = false;
+  const abortController = new AbortController();
+
+  port.onDisconnect.addListener(() => {
+    disconnected = true;
+    abortController.abort();
+  });
+
+  const safePost = (event: StreamPortEvent) => {
+    if (disconnected) return;
+    try {
+      port.postMessage(event);
+    } catch {
+      disconnected = true;
+      abortController.abort();
+    }
+  };
+
+  port.onMessage.addListener(async (message: StreamPortRequest) => {
+    if (message?.type !== 'TRANSLATE_SINGLE_STREAM') return;
+
+    try {
+      const settings = await getSettings();
+      const { langName, langKey } = resolveLangOverrides(settings, message.payload.targetLang);
+      const key = buildCacheKey(message.payload.text, langKey, settings.model);
+
+      const cached = await cache.get(key);
+      if (cached !== undefined) {
+        safePost({ type: 'DONE', text: cached, cached: true });
+        return;
+      }
+
+      let lastSentAt = 0;
+      const finalText = await translateSingleTextStream(
+        message.payload.text,
+        message.payload.kind,
+        langName,
+        settings,
+        (_delta, accumulated) => {
+          const now = Date.now();
+          if (now - lastSentAt >= 50) {
+            lastSentAt = now;
+            safePost({ type: 'CHUNK', text: accumulated });
+          }
+        },
+        abortController.signal,
+      );
+
+      await cache.set(key, finalText);
+      safePost({ type: 'DONE', text: finalText, cached: false });
+    } catch (err) {
+      if (disconnected) return;
+      if (err instanceof LLMClientError) {
+        safePost({ type: 'ERROR', error: err.message, code: err.code });
+      } else {
+        safePost({
+          type: 'ERROR',
+          error: err instanceof Error ? err.message : String(err),
+          code: 'UNKNOWN',
+        });
+      }
+    }
+  });
 });

@@ -232,3 +232,18 @@ tr.athing.comtr td.default {
 .hnt-retry-btn:hover {
   background: #ffe3e3;
 }
+
+/* Streaming cursor indicator */
+.hnt-bilingual-container[data-hnt-state='streaming'] .hnt-trans > p:last-child::after {
+  content: '▍';
+  display: inline-block;
+  margin-left: 2px;
+  color: #ff6600;
+  animation: hnt-blink 0.9s steps(2, start) infinite;
+}
+
+@keyframes hnt-blink {
+  to {
+    visibility: hidden;
+  }
+}

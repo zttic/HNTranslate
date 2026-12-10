@@ -1,6 +1,13 @@
 import { isLocalhostUrl } from '../background/llm-client';
 import { resolveTargetLanguageKey, TITLE_BATCH_SIZE } from '../shared/constants';
-import type { BackgroundRequest, BackgroundResponse, DisplayMode, ExtensionSettings } from '../shared/types';
+import type {
+  BackgroundRequest,
+  BackgroundResponse,
+  DisplayMode,
+  ExtensionSettings,
+  StreamPortEvent,
+  StreamPortRequest,
+} from '../shared/types';
 import { serializeRichElement } from './dom-serializer';
 import { collectTranslatableItems, type HNTranslatableItem, isItemCollapsed } from './hn-parser';
 import { HNRenderer } from './renderer';
@@ -29,6 +36,7 @@ export class HNTranslator {
 
   private readonly pendingQueue: HNTranslatableItem[] = [];
   private readonly queuedIds = new Set<string>();
+  private readonly activePorts = new Set<chrome.runtime.Port>();
   private inFlightCount = 0;
   private lastError: string | undefined;
   private lastErrorCode: string | undefined;
@@ -182,6 +190,14 @@ export class HNTranslator {
     this.runId++;
     this.pendingQueue.length = 0;
     this.queuedIds.clear();
+    for (const port of this.activePorts) {
+      try {
+        port.disconnect();
+      } catch {
+        // ignore
+      }
+    }
+    this.activePorts.clear();
     if (this.observer) {
       this.observer.disconnect();
       this.observer = null;
@@ -344,6 +360,80 @@ export class HNTranslator {
     }
   }
 
+  private translateRichItemStream(
+    item: HNTranslatableItem,
+    text: string,
+    placeholders: Map<string, HTMLElement>,
+    langKey: string,
+    expectedRunId?: number,
+  ): Promise<void> {
+    return new Promise((resolve) => {
+      const port = chrome.runtime.connect({ name: 'hnt-stream' });
+      this.activePorts.add(port);
+      let settled = false;
+
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        this.activePorts.delete(port);
+        try {
+          port.disconnect();
+        } catch {
+          // ignore
+        }
+        resolve();
+      };
+
+      port.onMessage.addListener((event: StreamPortEvent) => {
+        if (expectedRunId !== undefined && this.runId !== expectedRunId) {
+          finish();
+          return;
+        }
+
+        if (event.type === 'CHUNK') {
+          this.renderer.renderRichStreamChunk(item, event.text, placeholders);
+          return;
+        }
+
+        if (event.type === 'DONE') {
+          this.renderer.renderRichTranslation(item, event.text, placeholders, langKey);
+          this.notify();
+          finish();
+          return;
+        }
+
+        if (event.type === 'ERROR') {
+          this.lastError = event.error;
+          this.lastErrorCode = event.code;
+          this.renderer.setError(item, event.error, () => {
+            void this.translateRichItem(item);
+          });
+          if (event.code === 'NO_API_KEY' || event.code === 'AUTH') {
+            this.stopPageTranslation();
+          }
+          this.notify();
+          finish();
+        }
+      });
+
+      port.onDisconnect.addListener(() => {
+        if (!settled) {
+          finish();
+        }
+      });
+
+      const req: StreamPortRequest = {
+        type: 'TRANSLATE_SINGLE_STREAM',
+        payload: {
+          text,
+          kind: item.kind === 'toptext' ? 'toptext' : 'comment',
+          targetLang: this.settings.targetLang,
+        },
+      };
+      port.postMessage(req);
+    });
+  }
+
   private async translateRichItem(item: HNTranslatableItem, expectedRunId?: number): Promise<void> {
     const langKey = resolveTargetLanguageKey(this.settings);
     // Serialize from `.hnt-orig` if wrapper already exists, otherwise from element itself
@@ -354,6 +444,11 @@ export class HNTranslator {
     if (!text) return;
 
     this.renderer.setLoading(item);
+
+    if (this.settings.stream) {
+      await this.translateRichItemStream(item, text, placeholders, langKey, expectedRunId);
+      return;
+    }
 
     const res = await sendBackground<{ text: string }>({
       type: 'TRANSLATE_SINGLE',

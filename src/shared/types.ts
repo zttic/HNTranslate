@@ -26,6 +26,7 @@ export interface ExtensionSettings {
   customTargetLang: string;
   displayMode: DisplayMode;
   autoTranslate: boolean;
+  stream: boolean;
   customSystemPrompt: string;
 }
 
@@ -74,6 +75,24 @@ export type BackgroundRequest =
 export type BackgroundResponse<T = unknown> =
   | { ok: true; data: T }
   | { ok: false; error: string; code?: 'NO_API_KEY' | 'AUTH' | 'RATE_LIMIT' | 'NETWORK' | 'PARSE' | 'UNKNOWN' };
+
+export type StreamPortRequest = {
+  type: 'TRANSLATE_SINGLE_STREAM';
+  payload: {
+    text: string;
+    kind: 'title' | 'comment' | 'toptext';
+    targetLang?: string;
+  };
+};
+
+export type StreamPortEvent =
+  | { type: 'CHUNK'; text: string }
+  | { type: 'DONE'; text: string; cached: boolean }
+  | {
+      type: 'ERROR';
+      error: string;
+      code?: 'NO_API_KEY' | 'AUTH' | 'RATE_LIMIT' | 'NETWORK' | 'PARSE' | 'UNKNOWN';
+    };
 
 // Popup -> Content script messages
 export type ContentRequest =

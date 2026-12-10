@@ -70,6 +70,7 @@ export const DEFAULT_SETTINGS: ExtensionSettings = {
   customTargetLang: '',
   displayMode: 'side-by-side',
   autoTranslate: false,
+  stream: true,
   customSystemPrompt: '',
 };
 

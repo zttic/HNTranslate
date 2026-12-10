@@ -20,6 +20,7 @@ async function initOptions(): Promise<void> {
   const customLangInput = document.getElementById('custom-target-lang') as HTMLInputElement;
   const displayModeSelect = document.getElementById('display-mode') as HTMLSelectElement;
   const maxConcurrencyInput = document.getElementById('max-concurrency') as HTMLInputElement;
+  const streamCheckbox = document.getElementById('stream-output') as HTMLInputElement;
   const autoTranslateCheckbox = document.getElementById('auto-translate') as HTMLInputElement;
   const customPromptTextarea = document.getElementById('custom-prompt') as HTMLTextAreaElement;
   const testBtn = document.getElementById('test-btn') as HTMLButtonElement;
@@ -63,6 +64,7 @@ async function initOptions(): Promise<void> {
   customLangInput.value = settings.customTargetLang;
   displayModeSelect.value = settings.displayMode;
   maxConcurrencyInput.value = String(settings.maxConcurrency);
+  streamCheckbox.checked = settings.stream;
   autoTranslateCheckbox.checked = settings.autoTranslate;
   customPromptTextarea.value = settings.customSystemPrompt;
 
@@ -144,6 +146,7 @@ async function initOptions(): Promise<void> {
       targetLang: targetLangSelect.value,
       customTargetLang: customLangInput.value.trim(),
       displayMode: displayModeSelect.value as DisplayMode,
+      stream: streamCheckbox.checked,
       autoTranslate: autoTranslateCheckbox.checked,
       customSystemPrompt: customPromptTextarea.value.trim(),
     });

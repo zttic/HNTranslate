@@ -1,9 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   callChatCompletion,
+  callChatCompletionStream,
   LLMClientError,
   normalizeChatEndpoint,
   parseBatchJsonResponse,
+  parseSseDataLine,
   translateBatchTitles,
 } from '../src/background/llm-client';
 import { DEFAULT_SETTINGS } from '../src/shared/constants';
@@ -90,5 +92,47 @@ describe('llm-client', () => {
 
     expect(mockFetch).toHaveBeenCalledTimes(1);
     expect(result).toEqual(['开源数据库发布', 'Rust 2026 路线图']);
+  });
+
+  it('parses SSE data lines and streams incremental chunks across split boundaries', async () => {
+    expect(parseSseDataLine('data: {"choices":[{"delta":{"content":"你好"}}]}')).toEqual({
+      done: false,
+      delta: '你好',
+    });
+    expect(parseSseDataLine('data: [DONE]')).toEqual({ done: true, delta: '' });
+    expect(parseSseDataLine(': keep-alive')).toBeNull();
+
+    const encoder = new TextEncoder();
+    const chunks = [
+      'data: {"choices":[{"delta":{"content":"你好"}}]}\n\ndata: {"choi',
+      'ces":[{"delta":{"content":"，世界"}}]}\n\ndata: [DONE]\n\n',
+    ];
+    let idx = 0;
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (idx < chunks.length) {
+          controller.enqueue(encoder.encode(chunks[idx++]));
+        } else {
+          controller.close();
+        }
+      },
+    });
+
+    const mockFetch = vi.fn().mockResolvedValue({
+      ok: true,
+      headers: new Headers({ 'content-type': 'text/event-stream' }),
+      body: stream,
+    } as unknown as Response);
+
+    const deltas: string[] = [];
+    const final = await callChatCompletionStream(
+      { baseUrl: 'https://api.openai.com/v1', apiKey: 'sk-test', model: 'gpt-4o-mini' },
+      [{ role: 'user', content: 'Hello, world' }],
+      (delta) => deltas.push(delta),
+      mockFetch as unknown as typeof fetch,
+    );
+
+    expect(deltas).toEqual(['你好', '，世界']);
+    expect(final).toBe('你好，世界');
   });
 });
