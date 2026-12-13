@@ -1,0 +1,96 @@
+name: Build & Release
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      overwrite_assets:
+        description: 'Replace the ZIP and checksum for an existing release at this commit'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build & Package Extension
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run typecheck
+        run: npm run typecheck
+
+      - name: Run unit tests
+        run: npm test
+
+      - name: Build and package extension ZIP
+        run: npm run package
+
+      - name: Read the packaged extension version
+        id: meta
+        run: |
+          version=$(node -p "require('./dist/manifest.json').version")
+          echo "tag=v${version}" >> "${GITHUB_OUTPUT}"
+
+      - name: Upload packaged extension artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: HNTranslate-${{ steps.meta.outputs.tag }}
+          path: |
+            release/HNTranslate-${{ steps.meta.outputs.tag }}.zip
+            release/HNTranslate-${{ steps.meta.outputs.tag }}.zip.sha256
+          if-no-files-found: error
+
+  release:
+    name: Tag & Publish GitHub Release
+    needs: build
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: release-main
+      cancel-in-progress: false
+    steps:
+      - name: Checkout repository with history and tags
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Download packaged extension artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: HNTranslate-${{ needs.build.outputs.tag }}
+          path: release
+
+      - name: Verify the downloaded ZIP
+        working-directory: release
+        run: sha256sum --check "HNTranslate-${{ needs.build.outputs.tag }}.zip.sha256"
+
+      - name: Publish the extension if eligible
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BEFORE_SHA: ${{ github.event.before }}
+          TAG: ${{ needs.build.outputs.tag }}
+          OVERWRITE_ASSETS: ${{ inputs.overwrite_assets }}
+        run: node scripts/release.mjs
