@@ -3,17 +3,6 @@ import { appendFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-function installationNotes(zip) {
-  return `## 安装指南（Chrome / Edge / Chromium 浏览器）
-
-1. 下载下方 Assets 中的 **\`${zip}\`** 并解压到本地固定目录（切勿在安装后删除解压目录）。
-2. 在浏览器地址栏打开 \`chrome://extensions\`（Edge 打开 \`edge://extensions\`）。
-3. 开启右上角的 **开发者模式（Developer mode）**。
-4. 点击左上角 **加载已解压的扩展程序（Load unpacked）**，选择解压后的文件夹即可完成安装。
-
-SHA-256 校验值见附件 \`${zip}.sha256\`。`;
-}
-
 function remoteVersionTags(git) {
   const refs = git('ls-remote', '--tags', 'origin', 'refs/tags/v*');
   const tags = new Map();
@@ -66,7 +55,7 @@ export function publishRelease({ tag, target, before, manual, overwrite }, { git
   }
   gh(
     'release', 'create', tag, '--verify-tag', '--title', `HNTranslate ${tag}`,
-    '--generate-notes', '--notes', installationNotes(zip), ...assets,
+    '--generate-notes', ...assets,
   );
   return `Published ${tag}.`;
 }

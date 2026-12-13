@@ -40,6 +40,15 @@ afterEach(() => {
 });
 
 describe('release workflow', () => {
+  it('uses only the generated changelog and attaches the ZIP and checksum', () => {
+    publish();
+    expect(gh).toHaveBeenLastCalledWith(
+      'release', 'create', tag, '--verify-tag',
+      '--title', 'HNTranslate v1.0.0', '--generate-notes',
+      `release/${zip}`, `release/${zip}.sha256`,
+    );
+  });
+
   it('retries a failed release without recreating the annotated tag', () => {
     gh.mockImplementationOnce(() => '').mockImplementationOnce(() => {
       throw new Error('Release creation failed');
@@ -48,16 +57,10 @@ describe('release workflow', () => {
     expect(git('cat-file', '-t', tag)).toBe('tag');
     expect(git('rev-parse', `${tag}^{commit}`)).toBe(target);
 
+    const createArgs = gh.mock.calls.at(-1);
     gh.mockClear();
-    publish();
-    expect(gh).toHaveBeenLastCalledWith(
-      'release', 'create', tag, '--verify-tag',
-      '--title', 'HNTranslate v1.0.0', '--generate-notes', '--notes',
-      expect.stringContaining(`${zip}.sha256`), `release/${zip}`, `release/${zip}.sha256`,
-    );
-    const args = gh.mock.calls.at(-1);
-    const notes = args[args.indexOf('--notes') + 1];
-    expect(notes).not.toMatch(/[a-f0-9]{64}/i);
+    expect(publish()).toContain('Published');
+    expect(gh).toHaveBeenLastCalledWith(...createArgs);
   });
 
   it('never fills a missing release from a later push with the same version', () => {
