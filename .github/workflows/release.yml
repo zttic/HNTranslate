@@ -1,0 +1,233 @@
+name: Build & Release
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      overwrite_assets:
+        description: '若当前 manifest.json 版本的 Release 已存在，是否覆盖更新安装包产物'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build & Package Extension
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      tag: ${{ steps.meta.outputs.tag }}
+      zip_file: ${{ steps.meta.outputs.zip_file }}
+      sha_file: ${{ steps.meta.outputs.sha_file }}
+      sha256: ${{ steps.meta.outputs.sha256 }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run typecheck
+        run: npm run typecheck
+
+      - name: Run unit tests
+        run: npm test
+
+      - name: Build and package extension ZIP
+        run: npm run package
+
+      - name: Collect artifact metadata
+        id: meta
+        run: |
+          node --input-type=module <<'EOF'
+          import { appendFileSync, readFileSync } from 'node:fs';
+
+          const manifest = JSON.parse(readFileSync('dist/manifest.json', 'utf8'));
+          const version = manifest.version;
+          const tag = `v${version}`;
+          const zipFile = `HNTranslate-${tag}.zip`;
+          const shaFile = `${zipFile}.sha256`;
+          const sha256 = readFileSync(`release/${shaFile}`, 'utf8').trim().split(/\s+/)[0];
+
+          const lines = [
+            `version=${version}`,
+            `tag=${tag}`,
+            `zip_file=${zipFile}`,
+            `sha_file=${shaFile}`,
+            `sha256=${sha256}`,
+          ];
+          appendFileSync(process.env.GITHUB_OUTPUT, `${lines.join('\n')}\n`);
+          EOF
+
+      - name: Upload packaged extension artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: HNTranslate-${{ steps.meta.outputs.tag }}
+          path: |
+            release/${{ steps.meta.outputs.zip_file }}
+            release/${{ steps.meta.outputs.sha_file }}
+          if-no-files-found: error
+
+  release:
+    name: Tag & Publish GitHub Release
+    needs: build
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: release-main
+      cancel-in-progress: false
+    steps:
+      - name: Checkout repository with history and tags
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check manifest.json version and release status
+        id: check
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EVENT_NAME: ${{ github.event_name }}
+          BEFORE_SHA: ${{ github.event.before }}
+          CURRENT_VERSION: ${{ needs.build.outputs.version }}
+          TAG: ${{ needs.build.outputs.tag }}
+          OVERWRITE_ASSETS: ${{ inputs.overwrite_assets }}
+        run: |
+          set -euo pipefail
+
+          if git ls-remote --exit-code --tags origin "refs/tags/${TAG}" >/dev/null 2>&1; then
+            TAG_EXISTS="true"
+          else
+            TAG_EXISTS="false"
+          fi
+
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            RELEASE_EXISTS="true"
+          else
+            RELEASE_EXISTS="false"
+          fi
+
+          EXISTING_V_TAGS=$(git ls-remote --tags origin "refs/tags/v*" | wc -l | tr -d ' ')
+
+          PREV_VERSION=""
+          if [[ -n "${BEFORE_SHA}" && "${BEFORE_SHA}" != "0000000000000000000000000000000000000000" ]]; then
+            if git cat-file -e "${BEFORE_SHA}:manifest.json" 2>/dev/null; then
+              PREV_VERSION=$(git show "${BEFORE_SHA}:manifest.json" | node --input-type=module -e "
+                import { readFileSync } from 'node:fs';
+                const data = JSON.parse(readFileSync(0, 'utf8'));
+                process.stdout.write(String(data.version ?? ''));
+              ")
+            fi
+          fi
+
+          ACTION="skip"
+          REASON=""
+
+          if [[ "${EVENT_NAME}" == "workflow_dispatch" ]]; then
+            if [[ "${RELEASE_EXISTS}" == "false" ]]; then
+              ACTION="create"
+              REASON="Manual trigger: creating release ${TAG}."
+            elif [[ "${OVERWRITE_ASSETS}" == "true" ]]; then
+              ACTION="update"
+              REASON="Manual trigger with overwrite_assets=true: updating assets on existing release ${TAG}."
+            else
+              ACTION="skip"
+              REASON="Release ${TAG} already exists (enable overwrite_assets to replace assets)."
+            fi
+          else
+            if [[ "${TAG_EXISTS}" == "true" || "${RELEASE_EXISTS}" == "true" ]]; then
+              ACTION="skip"
+              REASON="Tag/Release ${TAG} already exists; manifest.json version (${CURRENT_VERSION}) was not bumped."
+            elif [[ "${EXISTING_V_TAGS}" == "0" ]]; then
+              ACTION="create"
+              REASON="No existing v* tags found; publishing initial release ${TAG} from manifest.json."
+            elif [[ "${PREV_VERSION}" != "${CURRENT_VERSION}" ]]; then
+              ACTION="create"
+              REASON="manifest.json version updated (${PREV_VERSION:-none} -> ${CURRENT_VERSION}); publishing ${TAG}."
+            else
+              ACTION="skip"
+              REASON="manifest.json version (${CURRENT_VERSION}) did not change in this push."
+            fi
+          fi
+
+          echo "action=${ACTION}" >> "${GITHUB_OUTPUT}"
+          echo "tag_exists=${TAG_EXISTS}" >> "${GITHUB_OUTPUT}"
+          echo "${REASON}"
+          echo "### Release Check" >> "${GITHUB_STEP_SUMMARY}"
+          echo "- **Version**: \`${CURRENT_VERSION}\` (\`${TAG}\`)" >> "${GITHUB_STEP_SUMMARY}"
+          echo "- **Decision**: \`${ACTION}\` — ${REASON}" >> "${GITHUB_STEP_SUMMARY}"
+
+      - name: Download packaged extension artifact
+        if: steps.check.outputs.action != 'skip'
+        uses: actions/download-artifact@v4
+        with:
+          name: HNTranslate-${{ needs.build.outputs.tag }}
+          path: release
+
+      - name: Create git tag and publish GitHub Release
+        if: steps.check.outputs.action == 'create'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.build.outputs.tag }}
+          TAG_EXISTS: ${{ steps.check.outputs.tag_exists }}
+          TARGET_SHA: ${{ github.sha }}
+          ZIP_FILE: ${{ needs.build.outputs.zip_file }}
+          SHA_FILE: ${{ needs.build.outputs.sha_file }}
+          SHA256: ${{ needs.build.outputs.sha256 }}
+        run: |
+          set -euo pipefail
+
+          if [[ "${TAG_EXISTS}" != "true" ]]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git tag -a "${TAG}" "${TARGET_SHA}" -m "Release ${TAG}"
+            git push origin "refs/tags/${TAG}"
+          fi
+
+          cat <<EOF > release-notes.md
+          ## 安装指南（Chrome / Edge / Chromium 浏览器）
+
+          1. 下载下方 Assets 中的 **\`${ZIP_FILE}\`** 并解压到本地固定目录（切勿在安装后删除解压目录）。
+          2. 在浏览器地址栏打开 \`chrome://extensions\`（Edge 打开 \`edge://extensions\`）。
+          3. 开启右上角的 **开发者模式（Developer mode）**。
+          4. 点击左上角 **加载已解压的扩展程序（Load unpacked）**，选择解压后的文件夹即可完成安装。
+
+          **SHA-256 (\`${ZIP_FILE}\`)**: \`${SHA256}\`
+          EOF
+
+          gh release create "${TAG}" \
+            --verify-tag \
+            --title "HNTranslate ${TAG}" \
+            --generate-notes \
+            --notes "$(cat release-notes.md)" \
+            "release/${ZIP_FILE}" \
+            "release/${SHA_FILE}"
+
+      - name: Overwrite assets on existing GitHub Release
+        if: steps.check.outputs.action == 'update'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.build.outputs.tag }}
+          ZIP_FILE: ${{ needs.build.outputs.zip_file }}
+          SHA_FILE: ${{ needs.build.outputs.sha_file }}
+        run: |
+          set -euo pipefail
+          gh release upload "${TAG}" \
+            "release/${ZIP_FILE}" \
+            "release/${SHA_FILE}" \
+            --clobber
