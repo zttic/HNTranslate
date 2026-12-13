@@ -4,7 +4,7 @@
 
 **调用 OpenAI 兼容 LLM API 翻译 Hacker News 标题与评论的浏览器扩展（Chrome / Edge Manifest V3）**
 
-支持 **左右对照**、**原地替换** 与 **仅看原文** 三种阅读模式，内置 **SSE 流式输出**、**代码块与链接无损保留**、**视口懒加载** 以及 **本地 LRU 缓存**，视觉风格与 Hacker News 原生界面自然融合。
+支持 **左右对照**、**原地替换** 与 **仅看原文** 三种阅读模式。HNTranslate 支持 **SSE 流式输出**，通过占位符保留**代码与链接**，随页面滚动按需翻译**帖子正文和评论**，并在本地缓存译文。
 
 ![License](https://img.shields.io/badge/license-MIT-blue.svg)
 ![Manifest](https://img.shields.io/badge/Manifest-V3-orange.svg)
@@ -16,7 +16,7 @@
 
 ### 1. HN 首页 — 左右双语对照 + 底部悬浮工具栏
 
-批量并发翻译帖子标题，保留域名与投票信息，右下角悬浮工具栏可一键切换模式、语言与自动翻译开关：
+HNTranslate 依次分批翻译帖子标题，保留域名与投票信息。通过右下角的悬浮工具栏可以切换显示模式和目标语言，也可以开启或关闭自动翻译。
 
 ![HN 首页左右双语对照](docs/screenshots/frontpage-side-by-side.png)
 
@@ -50,13 +50,14 @@
 ## 核心特性
 
 - **双语对照与原地替换**：支持 `左右对照`、`原地替换`、`原文` 三种全局模式实时切换，切换模式直接复用已缓存译文，零额外 Token 消耗；支持单条评论局部切换。
-- **技术内容无损保留**：通过 DOM 序列化占位符机制完整保留 `<pre>`、`<code>`、`<a>` 及引用段落结构，避免破坏代码与链接。
+- **代码与链接**在翻译前会被替换为占位符。只要模型原样返回占位符，扩展就能还原对应的 `<pre>`、`<code>` 和 `<a>` 元素。引用内容按普通文本翻译，不保留 `<blockquote>` 标签。
 - **SSE 流式输出**：评论与正文支持流式逐字渲染，大幅降低首字等待时间并减少长评论超时风险（可在设置页开关）。
-- **视口懒加载与批量标题翻译**：借助 `IntersectionObserver` 仅翻译进入可视区域的内容，标题自动按批次（12 条/批）合并请求，评论并发数可自定义（1–8）。
-- **多 LLM 服务商兼容**：开箱内置 OpenAI、DeepSeek、OpenRouter、SiliconFlow（硅基流动）、Ollama（本地无需 API Key）预设，并支持任意兼容 OpenAI `/chat/completions` 接口的自定义服务。
+- 整页的**帖子标题**都会按顺序分批翻译，每批最多 12 条，包括可视区域外的标题。
+- **帖子正文和评论**进入可视区域或其上下各 240 像素的范围时，就会加入翻译队列。并发请求数可设为 1 至 8。
+- **服务商预设**包括 OpenAI、DeepSeek、OpenRouter、SiliconFlow（硅基流动）和本地 Ollama。也可以自定义兼容 OpenAI `/chat/completions` 接口的服务。
 - **多目标语言与自定义 Prompt**：内置简/繁体中文、日、韩、英、法、德、西、俄语及自定义目标语言，支持填写自定义 System Prompt（可使用 `{{targetLang}}` 占位符）。
 - **页面悬浮栏与自动翻译**：使用 Shadow DOM 隔离样式，支持收起/展开、查看翻译进度，并提供「自动翻译」快捷开关。
-- **本地 LRU 缓存**：在 `chrome.storage.local` 中缓存最多 500 条译文，重复访问或切换语言/模式更省 Token。
+- **本地缓存**在 `chrome.storage.local` 中最多保存 500 条译文。超过上限时，优先删除上次写入时间最早的记录。读取译文不会更新写入时间。
 
 ---
 
@@ -87,7 +88,7 @@ npm run build
 ## 快速配置
 
 1. 点击浏览器工具栏中的 **HNTranslate** 图标，点击右上角 **⚙ 设置** 打开设置页。
-2. 选择 **服务商预设** 或自定义兼容 OpenAI 接口的 `Base URL`、`API Key` 与 `Model`：
+2. 选择 **服务商预设** 或自定义 `Base URL` 和 `Model`。使用远程服务时，即使服务商允许匿名访问，HNTranslate 也要求填写 `API Key`。
 
 | 服务商预设 | 默认 Base URL | 默认模型 | 是否需要 API Key |
 | --- | --- | --- | --- |
@@ -96,7 +97,7 @@ npm run build
 | OpenRouter | `https://openrouter.ai/api/v1` | `google/gemini-2.0-flash-001` | 是 |
 | SiliconFlow (硅基流动) | `https://api.siliconflow.cn/v1` | `Qwen/Qwen2.5-7B-Instruct` | 是 |
 | Ollama (本地) | `http://localhost:11434/v1` | `qwen2.5:7b` | 否 |
-| 自定义 (OpenAI 兼容) | 自定义 | 自定义 | 按服务商要求 |
+| 自定义 (OpenAI 兼容) | 自定义 | 自定义 | 是，`localhost` 和 `127.0.0.1` 除外 |
 
 3. 点击 **测试连接** 验证配置无误后，点击 **保存设置**。
 4. 访问 [Hacker News](https://news.ycombinator.com/)，点击右下角悬浮栏的 **翻译本页**，或开启 **自动翻译** 开关即可体验。
@@ -116,7 +117,7 @@ HNTranslate/
 │   ├── content/             # HN 页面解析、DOM 序列化、双模式渲染器、悬浮栏与调度器
 │   ├── popup/               # 浏览器工具栏快捷弹窗
 │   ├── options/             # 扩展详细设置页
-│   └── shared/              # 类型定义、预设常量、配置存储与 LRU 缓存
+│   └── shared/              # 类型定义、预设常量、配置存储与译文缓存
 ├── tests/                   # Vitest 单元测试
 └── docs/screenshots/        # README 效果预览图
 ```
@@ -134,8 +135,9 @@ npm test            # 运行 Vitest 单元测试
 
 ## 隐私说明
 
-- 所有配置项（包括 API Key）与本地译文缓存均仅保存在浏览器本地 `chrome.storage.local` 中。
-- 扩展不会收集或上传任何用户数据至作者或第三方服务器，翻译请求仅直接发往你在设置页配置的 LLM API 地址。
+- HNTranslate 将设置（包括 API Key）和译文缓存保存在浏览器的 `chrome.storage.local` 中，不收集使用统计数据。
+- 对于未命中缓存的内容，HNTranslate 会将待翻译的帖子标题、正文或评论连同系统提示词直接发送到你配置的 LLM API 地址。使用自定义提示词时，请求中也会包含该提示词。开启自动翻译后，打开 Hacker News 页面就可能触发这些请求。
+- 如果填写了 API Key，HNTranslate 会在测试连接和请求翻译时通过 `Authorization` 请求头将其发送到该地址。使用前请核对 API 地址并了解服务商的数据保留政策。
 
 ---
 

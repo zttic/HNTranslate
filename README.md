@@ -4,7 +4,7 @@ English | [简体中文](README.zh-CN.md)
 
 **A browser extension (Chrome / Edge Manifest V3) that translates Hacker News stories and comments using OpenAI-compatible LLM APIs.**
 
-Supports **Side-by-Side Bilingual**, **In-Place Replacement**, and **Original** reading modes, with built-in **SSE streaming output**, **lossless preservation of code blocks & links**, **viewport lazy loading**, and a **local LRU cache** — styled to blend naturally with Hacker News.
+Read Hacker News in **Side-by-Side Bilingual**, **In-Place Replacement**, or **Original** mode. HNTranslate supports **SSE streaming**, uses placeholders to preserve **code and links**, translates **post bodies and comments** as you scroll, and caches translations locally.
 
 ![License](https://img.shields.io/badge/license-MIT-blue.svg)
 ![Manifest](https://img.shields.io/badge/Manifest-V3-orange.svg)
@@ -16,7 +16,7 @@ Supports **Side-by-Side Bilingual**, **In-Place Replacement**, and **Original** 
 
 ### 1. HN Front Page — Side-by-Side Bilingual + Floating Toolbar
 
-Batch-translates story titles concurrently while preserving domains and vote counts. The bottom-right floating toolbar lets you switch display modes, target language, and auto-translate in one click:
+HNTranslate translates story titles one batch at a time while keeping domains and vote counts visible. Use the floating toolbar at the bottom right to change the display mode or target language and toggle auto-translate.
 
 ![HN Front Page Side-by-Side](docs/screenshots/frontpage-side-by-side.png)
 
@@ -50,13 +50,14 @@ Each comment can be toggled individually with the inline `[译]` / `[原文]` bu
 ## Features
 
 - **Side-by-Side & In-Place Modes**: Switch globally between `Side-by-Side`, `In-Place Replacement`, and `Original` at any time with zero extra token usage (reusing cached translations), plus per-comment toggles.
-- **Lossless Technical Formatting**: Uses placeholder-based DOM serialization to preserve `<pre>`, `<code>`, `<a>` links, and quote blocks intact during translation.
+- **Code and links** are replaced with placeholders before translation. If the model returns the placeholders unchanged, HNTranslate restores the original `<pre>`, `<code>`, and `<a>` elements. Quoted text is translated as regular text without the `<blockquote>` wrapper.
 - **SSE Streaming Output**: Streams translated comments and post bodies token-by-token to minimize perceived latency and avoid timeouts on long threads (toggleable in Options).
-- **Viewport Lazy Loading & Batched Titles**: Powered by `IntersectionObserver` to translate only visible items, batching story titles (12 per request) and supporting configurable comment concurrency (1–8).
-- **Multi-Provider OpenAI-Compatible Support**: Built-in presets for OpenAI, DeepSeek, OpenRouter, SiliconFlow, and local Ollama (no API key required), plus any custom OpenAI `/chat/completions`-compatible endpoint.
+- **Story titles** are translated across the entire page in sequential batches of up to 12, including titles outside the viewport.
+- **Post bodies and comments** are queued for translation when they enter the viewport or come within 240 pixels above or below it. You can set the number of concurrent requests from 1 to 8.
+- **Provider presets** include OpenAI, DeepSeek, OpenRouter, SiliconFlow, and local Ollama. You can also configure a custom OpenAI-compatible `/chat/completions` endpoint.
 - **Multi-Language & Custom System Prompt**: Built-in Simplified/Traditional Chinese, Japanese, Korean, English, French, German, Spanish, Russian, custom target languages, and customizable system prompts (with `{{targetLang}}` placeholder support).
 - **Floating Page Toolbar & Auto-Translate**: Style-isolated via Shadow DOM with collapse/expand, live progress counter, and a one-click auto-translate switch.
-- **Local LRU Cache**: Stores up to 500 translations in `chrome.storage.local` to save tokens across page revisits and mode switches.
+- The **local cache** stores up to 500 translations in `chrome.storage.local`. When the cache exceeds that limit, it removes the entries with the oldest write timestamps first. Reading a translation leaves its timestamp unchanged.
 
 ---
 
@@ -87,7 +88,7 @@ Then open your browser's extensions page, click **Load unpacked**, and select th
 ## Quick Setup
 
 1. Click the **HNTranslate** icon in the browser toolbar and open **Settings (⚙)**.
-2. Choose a **Provider Preset** or enter your custom OpenAI-compatible `Base URL`, `API Key`, and `Model`:
+2. Choose a **Provider Preset** or enter a custom `Base URL` and `Model`. HNTranslate requires an `API Key` for remote endpoints even if the provider allows anonymous access.
 
 | Provider Preset | Default Base URL | Default Model | API Key Required |
 | --- | --- | --- | --- |
@@ -96,7 +97,7 @@ Then open your browser's extensions page, click **Load unpacked**, and select th
 | OpenRouter | `https://openrouter.ai/api/v1` | `google/gemini-2.0-flash-001` | Yes |
 | SiliconFlow | `https://api.siliconflow.cn/v1` | `Qwen/Qwen2.5-7B-Instruct` | Yes |
 | Ollama (Local) | `http://localhost:11434/v1` | `qwen2.5:7b` | No |
-| Custom (OpenAI-compatible) | Custom | Custom | Per provider |
+| Custom (OpenAI-compatible) | Custom | Custom | Yes, except for `localhost` and `127.0.0.1` |
 
 3. Click **Test Connection** to verify your configuration, then click **Save Settings**.
 4. Visit [Hacker News](https://news.ycombinator.com/) and click **Translate Page** in the bottom-right floating toolbar (or enable **Auto-translate**).
@@ -116,7 +117,7 @@ HNTranslate/
 │   ├── content/             # HN parser, DOM serializer, renderer, toolbar & scheduler
 │   ├── popup/               # Browser action popup UI
 │   ├── options/             # Extension options page
-│   └── shared/              # Types, provider/language presets, storage & LRU cache
+│   └── shared/              # Types, provider/language presets, storage & translation cache
 ├── tests/                   # Vitest unit tests
 └── docs/screenshots/        # README preview screenshots
 ```
@@ -134,8 +135,9 @@ npm test            # Run Vitest unit tests
 
 ## Privacy
 
-- All settings (including your API Key) and cached translations are stored strictly locally in `chrome.storage.local`.
-- No analytics or user data are collected or sent to any third-party server; translation requests go directly to the LLM API endpoint you configure.
+- HNTranslate stores settings, including your API key, and cached translations in your browser's `chrome.storage.local`. It collects no analytics.
+- For uncached translations, HNTranslate sends the story titles, post bodies, or comments being translated directly to your configured LLM endpoint, along with the system prompt. This includes your custom prompt when used. Auto-translate can send these requests as soon as you open a Hacker News page.
+- If you enter an API key, HNTranslate sends it to that endpoint in the `Authorization` header for both connection tests and translation requests. Check the endpoint and its data retention policy before use.
 
 ---
 
