@@ -130,9 +130,15 @@ function createZipBuffer(baseDir, filePaths) {
   return Buffer.concat([...localParts, centralDirBuf, eocd]);
 }
 
-function validateDistManifest(manifest) {
-  if (!manifest.version || !/^\d+(\.\d+){0,3}$/.test(manifest.version)) {
-    throw new Error(`Invalid manifest.json version: "${manifest.version}"`);
+export function validateDistManifest(manifest) {
+  const { version } = manifest;
+  const parts = typeof version === 'string' ? version.split('.') : [];
+  if (
+    parts.length > 4 ||
+    !parts.every((part) => /^(0|[1-9]\d{0,4})$/.test(part) && Number(part) <= 65535) ||
+    !parts.some((part) => Number(part) > 0)
+  ) {
+    throw new Error(`Invalid manifest.json version: "${version}"`);
   }
 
   const requiredPaths = new Set();
