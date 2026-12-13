@@ -2,6 +2,7 @@
   "name": "hn-translate",
   "version": "1.0.0",
   "description": "Translate Hacker News stories and comments using OpenAI-compatible LLM APIs with in-place replacement and side-by-side bilingual modes.",
+  "license": "MIT",
   "private": true,
   "type": "module",
   "scripts": {
